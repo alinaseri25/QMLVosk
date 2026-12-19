@@ -26,6 +26,8 @@ QtObject {
     readonly property color border: "#2C2C2C"
     readonly property color hoverColor: "#2A2A2A"
 
+    readonly property real disabledOpacity: 0.45
+
     /* SPACING */
 
     readonly property QtObject spacing: QtObject {

@@ -10,7 +10,7 @@
 //-----
 
 #include "backend.h"
-#include "GrammerModel.h"
+#include "grammermodel.h"
 
 QFile file;
 

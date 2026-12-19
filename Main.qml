@@ -77,19 +77,9 @@ ApplicationWindow {
 
                     onClicked: {
                         if (rightPanel.width > 10) {
-                            // بستن
-                            rightPanel.visible = true    // اول visible کن تا انیمیشن اجرا بشود
                             rightPanelAnim.to = 0
                             rightPanelAnim.start()
-
-                            // بعد از تمام شدن انیمیشن invisible شود
-                            rightPanelAnim.onStopped.connect(function() {
-                                if (rightPanel.width === 0)
-                                    rightPanel.visible = false
-                            })
-
                         } else {
-                            // باز کردن
                             rightPanel.visible = true
                             rightPanelAnim.to = rightPanel.openWidth
                             rightPanelAnim.start()
@@ -113,15 +103,44 @@ ApplicationWindow {
                 border.color: appTheme.border
                 border.width: 1
 
-                ScrollView {
-                    id: scrollArea
+                ColumnLayout {
                     anchors.fill: parent
-                    clip: true
+                    spacing: 0
 
-                    TextArea {
-                        id: commandText
-                        color: appTheme.textPrimary
-                        readOnly: true
+                    ScrollView {
+                        id: scrollArea
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+
+                        TextArea {
+                            id: commandText
+                            width: scrollArea.availableWidth
+                            color: appTheme.textPrimary
+                            readOnly: true
+                            wrapMode: TextEdit.Wrap
+                            selectByMouse: true
+                        }
+                    }
+
+                    Rectangle {
+                        visible: partialText.text.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: partialText.implicitHeight + 16
+                        color: appTheme.surface
+                        border.color: appTheme.border
+                        border.width: 1
+
+                        Text {
+                            id: partialText
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            color: appTheme.textSecondary
+                            font.italic: true
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideRight
+                            maximumLineCount: 2
+                        }
                     }
                 }
             }
@@ -129,7 +148,7 @@ ApplicationWindow {
             // -------- RIGHT PANEL --------
             Rectangle {
                 id: rightPanel
-                property int openWidth: 260
+                property int openWidth: 320
                 width: openWidth
                 Layout.preferredWidth: width
                 Layout.fillHeight: true
@@ -138,96 +157,293 @@ ApplicationWindow {
                 border.width: 1
                 Layout.alignment: Qt.AlignVCenter
 
-                ScrollView{
+                ColumnLayout {
                     anchors.fill: parent
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 16
-                        //spacing: 12
+                    anchors.margins: appTheme.spacing.md
+                    spacing: appTheme.spacing.md
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: appTheme.spacing.sm
 
                         Text {
-                            text: qsTr("Controls")
+                            text: qsTr("Dictionary")
                             font.pixelSize: 20
                             font.bold: true
-                            color: appTheme.textPrimary ? appTheme.textPrimary : "white"
+                            color: appTheme.textPrimary
+                            Layout.fillWidth: true
                         }
 
-                        CButton {
-                            id: startStopEngine
-                            theme: appTheme
-                            Layout.fillWidth: true
-                            text: qsTr("Start")
-                            visible: false
-                            onClicked: {
-                                startStop()
+                        Rectangle {
+                            visible: grammerModel.count > 0
+                            radius: height / 2
+                            color: appTheme.accent
+                            implicitWidth: countLabel.implicitWidth + 16
+                            implicitHeight: 22
+
+                            Text {
+                                id: countLabel
+                                anchors.centerIn: parent
+                                text: grammerModel.count
+                                color: appTheme.textOnAccent
+                                font.pixelSize: 12
+                                font.bold: true
                             }
                         }
+                    }
 
-                        ListView {
-                            id: grammerView
+                    CButton {
+                        id: startStopEngine
+                        theme: appTheme
+                        Layout.fillWidth: true
+                        text: qsTr("Start")
+                        visible: false
+                        onClicked: {
+                            startStop()
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        Text {
+                            text: qsTr("Input Microphone")
+                            color: appTheme.textSecondary
+                            font.pixelSize: 11
+                        }
+
+                        ComboBox {
+                            id: inputDeviceCombo
                             Layout.fillWidth: true
-                            height: 50
-                            spacing: 6
-                            clip: true
+                            implicitHeight: appTheme.control.heightMedium
+                            model: myBackend.inputDevices
+                            enabled: myBackend.inputDevices.length > 0
 
-                            model: grammerModel
+                            Component.onCompleted: currentIndex = myBackend.selectedInputDevice
 
-                            delegate:Row {
-                                width: grammerView.width
+                            Connections {
+                                target: myBackend
+
+                                function onSelectedInputDeviceChanged() {
+                                    if (inputDeviceCombo.currentIndex !== myBackend.selectedInputDevice)
+                                        inputDeviceCombo.currentIndex = myBackend.selectedInputDevice
+                                }
+                            }
+
+                            background: Rectangle {
+                                radius: appTheme.radius.sm
+                                color: appTheme.surfaceAlt
+                                border.width: 1
+                                border.color: inputDeviceCombo.activeFocus || inputDeviceCombo.popup.visible
+                                              ? appTheme.accent
+                                              : appTheme.border
+                            }
+
+                            contentItem: Text {
+                                leftPadding: appTheme.spacing.sm
+                                rightPadding: inputDeviceCombo.indicator.width + appTheme.spacing.sm
+                                text: inputDeviceCombo.displayText.length > 0
+                                      ? inputDeviceCombo.displayText
+                                      : qsTr("No input device")
+                                color: inputDeviceCombo.enabled ? appTheme.textPrimary : appTheme.textSecondary
+                                font.pixelSize: 12
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                            }
+
+                            indicator: Text {
+                                x: inputDeviceCombo.width - width - appTheme.spacing.sm
+                                y: (inputDeviceCombo.height - height) / 2
+                                text: "\u25BC"
+                                color: appTheme.textSecondary
+                                font.pixelSize: 10
+                            }
+
+                            delegate: ItemDelegate {
+                                width: inputDeviceCombo.width
+                                height: appTheme.control.heightMedium
+                                highlighted: inputDeviceCombo.highlightedIndex === index
+
+                                contentItem: Text {
+                                    leftPadding: appTheme.spacing.sm
+                                    rightPadding: appTheme.spacing.sm
+                                    text: modelData
+                                    color: highlighted ? appTheme.textOnAccent : appTheme.textPrimary
+                                    font.pixelSize: 12
+                                    verticalAlignment: Text.AlignVCenter
+                                    elide: Text.ElideRight
+                                }
+
+                                background: Rectangle {
+                                    color: highlighted ? appTheme.accent : appTheme.surfaceAlt
+                                }
+                            }
+
+                            popup: Popup {
+                                y: inputDeviceCombo.height
+                                width: inputDeviceCombo.width
+                                padding: 1
+
+                                contentItem: ListView {
+                                    clip: true
+                                    implicitHeight: Math.min(contentHeight, 200)
+                                    model: inputDeviceCombo.popup.visible ? inputDeviceCombo.delegateModel : null
+                                    currentIndex: inputDeviceCombo.highlightedIndex
+                                    ScrollIndicator.vertical: ScrollIndicator { }
+                                }
+
+                                background: Rectangle {
+                                    radius: appTheme.radius.sm
+                                    color: appTheme.surfaceAlt
+                                    border.width: 1
+                                    border.color: appTheme.border
+                                }
+                            }
+
+                            onActivated: function(index) {
+                                myBackend.selectedInputDevice = index
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: grammerModel.count > 0
+                              ? qsTr("Grammar mode: only these words/phrases will be recognized.")
+                              : qsTr("Add words or phrases below to restrict recognition to them.")
+                        color: appTheme.textSecondary
+                        font.pixelSize: 11
+                        wrapMode: Text.Wrap
+                    }
+
+                    ListView {
+                        id: grammerView
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: appTheme.spacing.sm
+                        clip: true
+                        visible: grammerModel.count > 0
+
+                        model: grammerModel
+
+                        delegate: Rectangle {
+                            width: grammerView.width
+                            height: wordColumn.implicitHeight + 16
+                            radius: appTheme.radius.sm
+                            color: appTheme.surfaceAlt
+                            border.color: appTheme.border
+                            border.width: 1
+
+                            ColumnLayout {
+                                id: wordColumn
+                                anchors.left: parent.left
+                                anchors.right: deleteButton.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.leftMargin: appTheme.spacing.sm
+                                anchors.rightMargin: appTheme.spacing.sm
                                 spacing: 2
 
                                 Text {
-                                    text: dateTime
-                                    color: "white"
-                                    //wrapMode: Text.Wrap
-
+                                    Layout.fillWidth: true
+                                    text: stringValue
+                                    color: appTheme.textPrimary
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                    wrapMode: Text.Wrap
                                 }
 
                                 Text {
-                                    text: stringValue
-                                    color: "white"
-                                    wrapMode: Text.Wrap
-                                    textFormat: Text.RichText
+                                    Layout.fillWidth: true
+                                    text: dateTime
+                                    color: appTheme.textSecondary
+                                    font.pixelSize: 10
                                 }
                             }
 
-                            // رفتن اتوماتیک به انتهای لیست:
-                            onCountChanged: positionViewAtEnd()
+                            Rectangle {
+                                id: deleteButton
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.rightMargin: appTheme.spacing.sm
+                                width: 26
+                                height: 26
+                                radius: width / 2
+                                color: deleteMouse.pressed ? appTheme.error : "transparent"
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "\u2715"
+                                    color: deleteMouse.containsMouse ? appTheme.error : appTheme.textSecondary
+                                    font.pixelSize: 13
+                                }
+
+                                MouseArea {
+                                    id: deleteMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onClicked: grammerModel.removeItem(index)
+                                }
+                            }
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
+                        onCountChanged: if (count > 0) positionViewAtEnd()
+                    }
 
-                            CTextField{
-                                id: newGrammer
-                                theme: appTheme
-                                width: 100
-                                placeholderText: qsTr("write new grammer")
-                            }
-                            CButton{
-                                id: addGrammer
-                                theme: appTheme
-                                width: 100
-                                text: qsTr("add")
-                                onClicked: {
-                                    grammerModel.addItem(Qt.formatDateTime(new Date(), "yyyy/MM/dd hh:mm:ss"),newGrammer.text)
-                                    newGrammer.text = qsTr("")
-                                }
-                            }
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        visible: grammerModel.count === 0
+
+                        Text {
+                            anchors.centerIn: parent
+                            width: parent.width - 32
+                            horizontalAlignment: Text.AlignHCenter
+                            text: qsTr("Dictionary is empty\nAdd a word or phrase below")
+                            color: appTheme.textSecondary
+                            font.pixelSize: 13
+                            wrapMode: Text.Wrap
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: appTheme.spacing.sm
+
+                        CTextField {
+                            id: newGrammer
+                            theme: appTheme
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("Add word or phrase...")
+                            onAccepted: addGrammer.addWord()
                         }
 
                         CButton {
-                            id: clearGrammer
+                            id: addGrammer
                             theme: appTheme
-                            Layout.fillWidth: true
-                            text: "Clear Grammer"
-                            onClicked: {
-                                grammerModel.clear()
-                            }
-                        }
+                            implicitWidth: 72
+                            text: qsTr("Add")
 
-                        Item {
-                            Layout.fillHeight: true
+                            function addWord() {
+                                if (newGrammer.text.trim().length === 0)
+                                    return
+                                grammerModel.addItem(Qt.formatDateTime(new Date(), "yyyy/MM/dd hh:mm:ss"), newGrammer.text)
+                                newGrammer.text = ""
+                            }
+
+                            onClicked: addWord()
+                        }
+                    }
+
+                    CButton {
+                        id: clearGrammer
+                        theme: appTheme
+                        Layout.fillWidth: true
+                        text: qsTr("Clear Dictionary")
+                        backgroundColor: appTheme.accentRed
+                        enabled: grammerModel.count > 0
+                        onClicked: {
+                            grammerModel.clear()
                         }
                     }
                 }
@@ -236,6 +452,11 @@ ApplicationWindow {
                     id: rightPanelAnim
                     duration: 220
                     easing.type: Easing.InOutQuad
+
+                    onFinished: {
+                        if (rightPanel.width <= 1)
+                            rightPanel.visible = false
+                    }
                 }
             }
         }
@@ -263,7 +484,11 @@ ApplicationWindow {
         }
 
         function onNewResult(cmd){
-            commandText.append(cmd)
+            commandText.append(cmd + "\n")
+        }
+
+        function onPartialResultChanged(cmd){
+            partialText.text = cmd
         }
 
         function onShowMessage(success,msg){

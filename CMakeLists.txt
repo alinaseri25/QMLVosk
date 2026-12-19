@@ -35,7 +35,7 @@ qt_add_qml_module(QMLVosk
         components/Toast.qml
     SOURCES
         backend.h backend.cpp
-        GrammerModel.h GrammerModel.cpp
+        ../../QtLibraries/vosk/grammermodel.h ../../QtLibraries/vosk/grammermodel.cpp
         ../../QtLibraries/vosk/voiceengine.h ../../QtLibraries/vosk/voiceengine.cpp
 )
 
@@ -47,16 +47,22 @@ qt6_add_resources(${PROJECT_NAME} "qmlchartsgallery"
 
 # ---------------- Vosk paths ----------------
 
-set(VOSK_WINDOWS_DIR "D:/my_Projects/Programming/Qt/exLibes/voskWin")
-set(VOSK_ANDROID_DIR "D:/my_Projects/Programming/Qt/exLibes/voskAndroid")
+get_filename_component(VOSK_WINDOWS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../exLibes/voskWin" ABSOLUTE)
+get_filename_component(VOSK_ANDROID_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../exLibes/voskAndroid" ABSOLUTE)
+get_filename_component(VOSK_LINUX_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../exLibes/voskLinux" ABSOLUTE)
 
-# include path (header)
+# shared reusable Vosk sources (VoiceEngine + GrammerModel)
+get_filename_component(VOSK_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../QtLibraries/vosk" ABSOLUTE)
 target_include_directories(QMLVosk PRIVATE
-    ${VOSK_WINDOWS_DIR}
+    ${VOSK_SRC_DIR}
 )
 
 # ---------------- Windows ----------------
 if (WIN32 AND NOT ANDROID)
+
+    target_include_directories(QMLVosk PRIVATE
+        ${VOSK_WINDOWS_DIR}
+    )
 
     target_link_directories(QMLVosk PRIVATE
         ${VOSK_WINDOWS_DIR}
@@ -88,6 +94,60 @@ if (WIN32 AND NOT ANDROID)
     )
 
     # وابسته‌کردن این عمل به اجرای برنامه (اختیاری ولی توصیه‌شده)
+    add_dependencies(${PROJECT_NAME} copy_assets)
+
+endif()
+
+# ---------------- Linux ----------------
+if (UNIX AND NOT ANDROID AND NOT APPLE)
+
+    message(STATUS "Configuring Vosk for Linux")
+
+    # The QML module output directory is named "QMLVosk", so the executable
+    # must use a different name to avoid a collision on Linux.
+    set_target_properties(QMLVosk PROPERTIES
+        OUTPUT_NAME "qmlvosk"
+    )
+
+    target_include_directories(QMLVosk PRIVATE
+        ${VOSK_LINUX_DIR}
+    )
+
+    target_link_directories(QMLVosk PRIVATE
+        ${VOSK_LINUX_DIR}
+    )
+
+    target_link_libraries(QMLVosk PRIVATE
+        vosk
+    )
+
+    # copy libvosk.so next to the executable
+    add_custom_command(TARGET QMLVosk POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${VOSK_LINUX_DIR}/libvosk.so
+        $<TARGET_FILE_DIR:QMLVosk>
+    )
+
+    # make the copied libvosk.so discoverable at runtime
+    set_target_properties(QMLVosk PROPERTIES
+        BUILD_RPATH "\$ORIGIN"
+        INSTALL_RPATH "\$ORIGIN"
+    )
+
+    # مسیر فولدر منبع
+    set(SOURCE_ASSET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android/assets/models/vosk-model-small-fa-0.5")
+
+    # مسیر فولدر مقصد
+    set(TARGET_ASSET_DIR "${CMAKE_CURRENT_BINARY_DIR}/vosk-model-small-fa-0.5")
+
+    add_custom_target(copy_assets ALL
+        COMMAND ${CMAKE_COMMAND} -E echo "Copying assets to build directory..."
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${SOURCE_ASSET_DIR}"
+                "${TARGET_ASSET_DIR}"
+        COMMENT "Copy assets folder to binary dir"
+    )
+
     add_dependencies(${PROJECT_NAME} copy_assets)
 
 endif()
@@ -148,4 +208,5 @@ install(TARGETS QMLVosk
 )
 
 message(STATUS "VOSK_WINDOWS_DIR = ${VOSK_WINDOWS_DIR}")
+message(STATUS "VOSK_LINUX_DIR = ${VOSK_LINUX_DIR}")
 message(STATUS "ANDROID_ABI = ${ANDROID_ABI}")

@@ -1,4 +1,5 @@
 #include "backend.h"
+#include <QCoreApplication>
 
 static Backend* g_mainWindowInstance = nullptr;
 
@@ -56,6 +57,9 @@ void Backend::onQmlLoaded()
     }
     voice = new VoiceEngine(nullptr);
     connect(voice,&VoiceEngine::finalResult,this,&Backend::resultFound);
+    connect(voice,&VoiceEngine::partialResult,this,&Backend::onPartialResult);
+    connect(voice,&VoiceEngine::audioDevicesChanged,this,&Backend::refreshInputDevices);
+    refreshInputDevices();
     QString modelOnDisk;
 
 #ifdef ANDROID
@@ -83,7 +87,11 @@ void Backend::onQmlLoaded()
         0
         );
 #else
-    modelOnDisk = ensureModelAvailable(QString("./vosk-model-small-fa-0.5"),QString("vosk-model-small-fa-0.5"));
+    const QString modelName = QStringLiteral("vosk-model-small-fa-0.5");
+    QString modelCandidate = QDir(QCoreApplication::applicationDirPath()).filePath(modelName);
+    if (!QFileInfo::exists(modelCandidate))
+        modelCandidate = QStringLiteral("./") + modelName;
+    modelOnDisk = ensureModelAvailable(modelCandidate, modelName);
 #endif
 
     if(modelOnDisk.isEmpty())
@@ -117,14 +125,15 @@ void Backend::onStartStop()
             voice->disableGrammar();
             voice->stop();
             voiceEngineStarted = false;
+            emit partialResultChanged(QString());
         }
         else
         {
-            voiceEngineStarted = voice->start();
             if(grammerModel->rowCount() > 0)
             {
                 voice->enableGrammar(grammerModel->toList());
             }
+            voiceEngineStarted = voice->start(m_selectedInputDevice);
         }
     }
     else
@@ -132,6 +141,60 @@ void Backend::onStartStop()
         onQmlLoaded();
     }
     emit voiceEngineChangeState(voiceEngineInit,voiceEngineStarted);
+}
+
+QStringList Backend::inputDevices() const
+{
+    return m_inputDevices;
+}
+
+int Backend::selectedInputDevice() const
+{
+    return m_selectedInputDevice;
+}
+
+void Backend::setSelectedInputDevice(int index)
+{
+    if (index == m_selectedInputDevice)
+        return;
+
+    m_selectedInputDevice = index;
+    emit selectedInputDeviceChanged();
+
+    // اگر ضبط در حال اجراست، با میکروفون جدید دوباره شروع کن
+    if (voiceEngineStarted && voice) {
+        voice->stop();
+        voiceEngineStarted = voice->start(m_selectedInputDevice);
+        emit voiceEngineChangeState(voiceEngineInit, voiceEngineStarted);
+    }
+}
+
+void Backend::refreshInputDevices()
+{
+    if (!voice)
+        return;
+
+    const QStringList names = voice->audioDeviceNames();
+    if (names != m_inputDevices) {
+        m_inputDevices = names;
+        qDebug() << "[BACKEND] Input devices:" << m_inputDevices;
+        emit inputDevicesChanged();
+    }
+
+    if (m_inputDevices.isEmpty()) {
+        if (m_selectedInputDevice != -1) {
+            m_selectedInputDevice = -1;
+            emit selectedInputDeviceChanged();
+        }
+        return;
+    }
+
+    if (m_selectedInputDevice < 0 || m_selectedInputDevice >= m_inputDevices.size()) {
+        m_selectedInputDevice = voice->defaultAudioDeviceIndex();
+        if (m_selectedInputDevice < 0)
+            m_selectedInputDevice = 0;
+        emit selectedInputDeviceChanged();
+    }
 }
 
 QString Backend::ensureModelAvailable(const QString &resourcePath, const QString &fileName)
@@ -267,6 +330,12 @@ bool Backend::copyDirectoryRecursive(const QString &srcDirPath, const QString &d
 void Backend::resultFound(const QJsonDocument finalResultDoc)
 {
     emit newResult(finalResultDoc.object().value("text").toString(""));
+    emit partialResultChanged(QString());
+}
+
+void Backend::onPartialResult(const QJsonDocument partialResultDoc)
+{
+    emit partialResultChanged(partialResultDoc.object().value("partial").toString(""));
 }
 
 

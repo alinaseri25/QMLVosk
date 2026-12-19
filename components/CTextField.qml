@@ -34,6 +34,8 @@ Rectangle {
     property Component leading
     property Component trailing
 
+    signal accepted
+
 
     /* =========================
        SIZE
@@ -126,5 +128,7 @@ Rectangle {
         placeholderTextColor: theme.textSecondary
 
         verticalAlignment: TextInput.AlignVCenter
+
+        onAccepted: root.accepted()
     }
 }

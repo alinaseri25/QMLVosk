@@ -44,6 +44,8 @@ Rectangle {
 
         anchors.fill: parent
 
+        enabled: root.enabled
+
         onClicked: root.clicked()
     }
 }
